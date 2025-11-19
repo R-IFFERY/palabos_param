@@ -1,0 +1,12 @@
+tmp/
+offLatticeExternalFlow
+offLatticeExternalFlow.o
+offLatticeExternalFlow.exe
+gridDensityFunction.dat
+boundary.dat
+config.xml
+cmake-*
+.idea
+
+build
+execution_summary.txt

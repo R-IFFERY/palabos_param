@@ -1,0 +1,157 @@
+<?xml version="1.0" ?>
+
+<!--
+    Simulation Configuration.
+ -->
+
+<geometry>
+    <!-- Coordinates of the physical simulation domain. -->
+    <simulationDomain>
+        <x> -30.0 30.0 </x>
+        <y> -15.0 15.0 </y>
+    </simulationDomain>
+    <!-- The direction of the uniform flow is always the +x one. -->
+
+    <!-- The geometries of all solid surfaces are provided as STL files.
+         The following restrictions apply:
+         1. The length unit in the files must be the same as the one used to define
+            the rest of the simulation parameters (velocities, kinematic viscosity, etc).
+            This is the system of units that we call "physical units".
+         2. When the definition of the nested grids takes place, care must be taken so
+            that all surfaces are fully contained in the finest nested grid (finest grid level).
+    -->
+    <!-- Files (in physical units) with the static immersed surface geometries. -->
+<!--    <movingBoundaryFileName> boundary.dat </movingBoundaryFileName>-->
+</geometry>
+
+<motion>
+    <numWalls> 2</numWalls>
+
+    <wall1>
+        <fname> boundary.dat</fname>
+        <mountPoint>0 0</mountPoint>
+<!--        SIN=0, CONST=1, LINEAR=2, extFILE=3-->
+        <mode> 1 1 0 </mode>
+        <ampl> -0.7853981633974483 0 0.524</ampl>
+        <offset>0 0 0 </offset>
+        <period>0 0 2.0944</period>
+        <phase>-1.5707963267948966 0 0 </phase>
+    </wall1>
+
+    <wall2>
+        <fname> boundary.dat</fname>
+        <mountPoint>1.1 0</mountPoint>
+        <!--        SIN=0, CONST=1, LINEAR=2, extFILE=3-->
+        <mode> 1 1 1 </mode>
+        <ampl> 0 0 0</ampl>
+        <offset>0 0 0 </offset>
+        <period>0 0 0</period>
+        <phase>0 0 0 </phase>
+    </wall2>
+<!--    <mountPoint> 0  0</mountPoint>-->
+<!--    <ampl> 0.7957747154594768 </ampl>-->
+<!--    <freq> 0.2 </freq>-->
+    <ibIter> 7 </ibIter>
+</motion>
+
+<grid>
+    <!-- File with the discrete grid density function. -->
+    <gridDensityFunctionFile> gridDensityFunction.dat </gridDensityFunctionFile>
+    <!-- Total number of grid refinement levels. -->
+    <numLevels> 4 </numLevels>
+    <!-- Maximum octree subdivision level. -->
+    <maxQuadtreeLevel> 7 </maxQuadtreeLevel>
+    <!-- Block size in the smallest domain of the tree (number of nodes minus 1
+         in the smallest edge of the domain decomposition).
+         It must be an even integer number greater equal to 6. -->
+    <nBlock> 46 </nBlock>
+</grid>
+
+<boundaryConditions>
+    <!-- Inlet velocity (in physical units, at the +x axis direction).
+         The inlet is always at the minimum x-coordinate. -->
+    <inletVelocity> 1.0 </inletVelocity>
+
+    <!-- Type of the outflow boundary condition. The outlet is always at the maximum x-coordinate.
+         If 0, then a constant velocity is imposed at the outlet.
+         If 1, then a constant pressure is imposed at the outlet.
+         If 2, then a velocity Neumann condition is imposed at the outlet.
+         If 3, then a CBC is imposed at the outlet.-->
+    <outflowBcType> 3 </outflowBcType>
+
+    <spongeZones>
+    <!-- Sponge zones: There are at most 6 sponge zones, as many as the
+         boundaries of the simulation lattice. Next, the width of each
+         of these zones is given. The widths are given per axis. The first
+         one for a specific axis direction, corresponds to the boundary normal
+         to that axis, which holds the minimum axis coordinate. If no sponge
+         zone is necessary at a lattice boundary, the corresponding width
+         should be 0. -->
+        <xWidths> 0 0 </xWidths>
+        <yWidths> 0 0 </yWidths>
+    </spongeZones>
+
+</boundaryConditions>
+
+<numerics>
+    <!-- Precision for geometric operations (FLT, DBL, LDBL, INF). -->
+    <precision> DBL </precision>
+    <!-- Characteristic length to define the Reynolds number. -->
+    <characteristicLength> 1.0 </characteristicLength>
+    <!-- Characteristic velocity to compute the time step and the Reynolds number.
+         It should be an estimate of the maximum velocity of the system. -->
+    <characteristicVelocity> 1.0 </characteristicVelocity>
+    <!-- Lattice velocity (with respect to the characteristic velocity). -->
+    <uLB> 0.02 </uLB>
+    <!-- Maximum number of iterations at the coarsest level. -->
+    <maxIter> 2 </maxIter>
+    <targetMaxEdgeLength> 0.005 </targetMaxEdgeLength>
+</numerics>
+
+<fluid>
+     <!-- Fluid density. -->
+    <rho> 1.0 </rho>
+    <!-- Reynolds number. -->
+    <Re> 500.0 </Re>
+    <!-- Absolute pressure at infinity. -->
+    <ambientPressure> 0.0 </ambientPressure>
+</fluid>
+
+<output>
+    <!-- Output directory.-->
+    <outDir> ./tmp/ </outDir>
+    <!-- Number of iterations for terminal output at the coarsest level. -->
+    <statIter> 10 </statIter>
+    <!-- Number of iterations for disk output at the coarsest level. -->
+    <outIter> 50 </outIter>
+    <!-- Compute average and RMS data or not? -->
+    <computeAverages> true </computeAverages>
+
+    <!-- The grid refinement levels for output (interpolations will not be performed).
+         The solution will be exported only for the grid refinement levels that are
+         between minOutputLevel and maxOutputLevel. -->
+    <minOutputLevel> 0 </minOutputLevel>
+    <maxOutputLevel> 100 </maxOutputLevel>
+
+    <!-- Save data on disk in a volume subdomain of the whole simulation domain or not? -->
+    <outputInDomain> true </outputInDomain>
+    <!-- Domain for disk output (must be a subset of the simulation domain). -->
+    <outputDomain>
+        <x> -30.0 30.0 </x>
+        <y> -15.0 15.0 </y>
+    </outputDomain>
+
+
+    <!-- Number of iterations (at the coarsest level) for checkpointing. Zero or negative means no checkpoints. -->
+    <cpIter> -1 </cpIter>
+    <!-- Number of iterations (at the coarsest level) for checking for user-driven program abortion. -->
+    <abIter> 16 </abIter>
+    <!-- File for signaling program abortion (inside the outDir). -->
+    <abortFileName> abort </abortFileName>
+    <!-- XML file name for restarting (inside the outDir). -->
+    <xmlContinueFileName> continue.xml </xmlContinueFileName>
+    <!-- Base file name for checkpoint files (inside the outDir). -->
+    <baseFileName> checkpoint_ </baseFileName>
+    <!-- For a desktop PC this should be "false", for a cluster "true". -->
+    <useParallelIO> false </useParallelIO>
+</output>

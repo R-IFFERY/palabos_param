@@ -37,51 +37,6 @@ Motion<T>::Motion(motionMode mode_, motionType type_, std::string filename_) :
     }
 }
 template <typename T>
-void Motion<T>::reloadFromFile() {
-    // 清空原有数据
-    ft.clear();
-    fd.clear();
-    fv.clear();
-    fa.clear();
-    // 重新读取文件
-    std::ifstream fmode(filename.c_str());
-    if (!fmode.is_open()) {
-        plb::pcerr << "Unable to open mode file: " << filename << std::endl;
-        return;
-    }
-    std::string s;
-    while (fmode.good()) {
-        fmode >> s; ft.push_back(std::stod(s));
-        fmode >> s; fd.push_back(std::stod(s));
-        fmode >> s; fv.push_back(std::stod(s));
-        fmode >> s; fa.push_back(std::stod(s));
-    }
-    // toLB(dx, dt); // 重新转换为LB单位
-    unit = PHY; // 重置单位状态，确保下一次调用toLB时进行转换
-
-    pcout << "*********************** extFILE mode ****************************************" << std::endl;
-
-    for (size_t i = 0; i < ft.size(); i++) {
-        ft[i] /= dt; // 时间转换通用
-
-        if (type == TR) { // 平移运动
-            fd[i] /= dx;          // 位移：物理长度→格子数
-            fv[i] = fv[i] * dt / dx; // 速度：米/秒 → 格子/步
-            fa[i] = fa[i] * dt*dt / dx; // 加速度：米/秒² → 格子/步²
-        } else { // 旋转运动
-            // 角度不转换
-            fv[i] = fv[i] * dt; // 角速度：rad/s → rad/步
-            fa[i] = fa[i] * dt*dt; // 角加速度：rad/s² → rad/步²
-            pcout << "角度不转换" << std::endl;
-        }
-    }
-    for (size_t i = 0; i < ft.size(); i++) {
-        pcout << "Converted: ft=" << ft[i] << ", fd=" << fd[i]
-              << ", fv=" << fv[i] << ", fa=" << fa[i] << std::endl;
-    }
-}
-
-template <typename T>
 T Motion<T>::getMaxTime() const {
     if (ft.empty()) return 0;
     return ft.back();  // 返回最后一个时间点

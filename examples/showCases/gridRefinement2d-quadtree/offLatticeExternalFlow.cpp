@@ -156,6 +156,8 @@ struct SimulationParameters {
 
     std::map<plint, std::vector<Box2D>> outputDomains;  // Output domains per output level.
     std::vector<std::string> outputDomainNames;
+    std::string timeDir;  // 存储本次仿真的时间文件夹路径
+    T currentMaxTime = 0;
 };
 
 T toLB(T physVal, plint direction, T dx, Array<T, 2> const &location)
@@ -218,30 +220,40 @@ void readUserDefinedSimulationParameters(std::string xmlInputFileName, Simulatio
         // Set walls' motion mode
         document["motion"][wallID]["mountPoint"].read(mountPoint);
         document["motion"][wallID]["mode"].read(modes);
+        document["motion"][wallID]["paramFile"].read(wall.paramFile);
         document["motion"][wallID]["ampl"].read(ampl);
         document["motion"][wallID]["offset"].read(offset);
         document["motion"][wallID]["period"].read(period);
         document["motion"][wallID]["phase"].read(phase);
 
         // Rotation
-        wall.modes.emplace_back(
-            static_cast<motionMode>(modes[0]), ROT, ampl[0], offset[0], period[0], phase[0]);
+        if (modes[0] == extFILE && !wall.paramFile.empty()) {
+            wall.modes.emplace_back(extFILE, ROT, wall.paramFile[0]);
+        } else {
+            wall.modes.emplace_back(
+                static_cast<motionMode>(modes[0]), ROT,
+                ampl[0], offset[0], period[0], phase[0]);
+        }
+
         // Translation
         for (unsigned int iMode = 1; iMode < modes.size(); iMode++) {
-            mountPoint[iMode - 1]-=param.physicalLocation[iMode - 1];
-            wall.mountPoint[iMode-1]=mountPoint[iMode-1];
-            offset[iMode] += mountPoint[iMode - 1];
-            wall.modes.emplace_back(
-                static_cast<motionMode>(modes[iMode]), TR, ampl[iMode], offset[iMode],
-                period[iMode], phase[iMode]);
+            mountPoint[iMode - 1] -= param.physicalLocation[iMode - 1];
+            wall.mountPoint[iMode - 1] = mountPoint[iMode - 1];
+
+            if (modes[iMode] == extFILE && wall.paramFile.size() > iMode) {
+                wall.modes.emplace_back(extFILE, TR, wall.paramFile[iMode]);
+                wall.modes.back().type = TR;  // 明确运动类型为平移
+                wall.modes.back().offset = offset[iMode] + mountPoint[iMode - 1];
+                wall.modes.back().unit = PHY;  // 保持单位系统一致
+            } else {
+                offset[iMode] += mountPoint[iMode - 1];
+                wall.modes.emplace_back(
+                    static_cast<motionMode>(modes[iMode]), TR,
+                    ampl[iMode], offset[iMode], period[iMode], phase[iMode]);
+            }
         }
+
     }
-    //    std::vector<T> mountPoint;
-    //    document["motion"]["mountPoint"].read(mountPoint);
-    //    param.mountPoint[0] = mountPoint[0];
-    //    param.mountPoint[1] = mountPoint[1];
-    //    document["motion"]["ampl"].read(param.ampl);
-    //    document["motion"]["freq"].read(param.freq);
     document["motion"]["ibIter"].read(param.ibIter);
 
     document["boundaryConditions"]["inletVelocity"].read(param.inletVelocity);
@@ -340,9 +352,9 @@ void createQuadtreeGridStructure(SimulationParameters &param)
     plint maxIter = 100;
     bool removeBlocks = true;
     bool fineToCoarse = true;
-    int numLevelsToGroupBlocks = 0;
+    int numLevelsToGroupBlocks = 2;
     int numLevelsToGroupOverlaps = -1;
-    bool strongGrouping = false;
+    bool strongGrouping = true;
     bool verbose = true;
     bool stlOutput = true;
     std::string stlBaseName = "quadtree";
@@ -687,10 +699,10 @@ void applyOuterBoundaryConditions(
 
         // Inlet boundary condition.
 
-        bc->setCBCConditionOnBlockBoundaries(lattice, boundingBox, inlet, boundary::cbc);
+        // bc->setCBCConditionOnBlockBoundaries(lattice, boundingBox, inlet, boundary::cbc);
 
-        //        bc->setVelocityConditionOnBlockBoundaries(
-        //            lattice, boundingBox, inlet, boundary::dirichlet);
+        bc->setVelocityConditionOnBlockBoundaries(
+            lattice, boundingBox, inlet, boundary::dirichlet);
 
         Array<T, 2> velocity(param.inletVelocity_LB);
         setBoundaryVelocity(lattice, inlet, velocity);
@@ -698,14 +710,14 @@ void applyOuterBoundaryConditions(
         //        Array<T, 2> zero((T)0, (T)0);
 
         // Lateral boundary conditions.
-        bc->setCBCConditionOnBlockBoundaries(lattice, boundingBox, Bottom, boundary::cbc);
-        //        bc->setVelocityConditionOnBlockBoundaries(
-        //            lattice, boundingBox, inlet, boundary::dirichlet);
+        // bc->setCBCConditionOnBlockBoundaries(lattice, boundingBox, Bottom, boundary::cbc);
+        bc->setVelocityConditionOnBlockBoundaries(
+            lattice, boundingBox, inlet, boundary::dirichlet);
         setBoundaryVelocity(lattice, Bottom, velocity);
 
-        bc->setCBCConditionOnBlockBoundaries(lattice, boundingBox, Top, boundary::cbc);
-        //        bc->setVelocityConditionOnBlockBoundaries(
-        //            lattice, boundingBox, inlet, boundary::dirichlet);
+        // bc->setCBCConditionOnBlockBoundaries(lattice, boundingBox, Top, boundary::cbc);
+        bc->setVelocityConditionOnBlockBoundaries(
+            lattice, boundingBox, inlet, boundary::dirichlet);
         setBoundaryVelocity(lattice, Top, velocity);
 
         // Outlet boundary condition.
@@ -770,7 +782,7 @@ void writeResults(
     bool crop = false;
     for (plint iDomain = 0; iDomain < (plint)param.outputDomainNames.size(); iDomain++) {
         std::string fname =
-            createFileName(param.outputDomainNames[iDomain] + "_", iter, param.fileNamePadding);
+            param.timeDir + createFileName(param.outputDomainNames[iDomain] + "_", iter, param.fileNamePadding);
         SparseVtkImageOutput2D sparseOut(fname);
 
         std::unique_ptr<MultiLevelScalarFieldForOutput2D<T>> density = computeDensity(
@@ -872,6 +884,20 @@ int main(int argc, char *argv[])
 
     readUserDefinedSimulationParameters(xmlInputFileName, param);
 
+    // 生成时间文件夹名称（只在仿真启动时执行一次）
+    auto now = std::chrono::system_clock::now();
+    std::time_t now_time = std::chrono::system_clock::to_time_t(now);
+    std::tm local_time;
+    localtime_r(&now_time, &local_time);  // 线程安全的时间转换
+    char time_folder[20];
+    std::strftime(time_folder, sizeof(time_folder), "%Y%m%d_%H%M%S", &local_time);
+    param.timeDir = param.outDir + std::string(time_folder) + "/";  // 拼接完整路径
+
+    // 创建时间文件夹（如果不存在）
+    if (!std::filesystem::exists(param.timeDir)) {
+        std::filesystem::create_directory(param.timeDir);
+    }
+
     if (continueSimulation) {
         abortIfCannotOpenFileForReading(param.xmlContinueFileName);
     }
@@ -907,7 +933,7 @@ int main(int argc, char *argv[])
     //    MultiLevelCoupling2D<T, DESCRIPTOR, RESCALER> lattices(
     //        param.qgs, new BGKdynamics<T, DESCRIPTOR>(param.omega[0]), order);
     MultiLevelCoupling2D<T, DESCRIPTOR, RESCALER> lattices(
-        param.qgs, new BGKdynamics<T, DESCRIPTOR>(param.omega[0]), order);
+        param.qgs, new CompleteRegularizedBGKdynamics<T, DESCRIPTOR>(param.omega[0]), order);
     pcout << "CompleteRegularizedBGKdynamics" << std::endl;
     param.incompressibleModel = false;
     // Prepare files.
@@ -1083,10 +1109,43 @@ int main(int argc, char *argv[])
     bool checkForErrors = true;
     plint iter = iniIter;
 
+    std::vector<std::ofstream> forceFile;  // 在函数开头或类成员中声明
+    // 按照翼的数量命名不同的文件名
+    // 若为重启仿真，以追加模式打开；否则以覆盖模式创建
+    if (global::mpi().isMainProcessor()) {
+        forceFile.resize(param.numWalls);
+        for (plint iWall = 0; iWall < param.numWalls; iWall++) {
+            // 将文件放入与writeResults相同的目录中
+
+            std::string filename = param.timeDir + "Force" + std::to_string(iWall + 1) + ".txt"; // Force1.txt, Force2.txt...
+            std::ios_base::openmode mode = continueSimulation ? std::ios::app : std::ios::out;
+            forceFile[iWall].open(filename, mode);
+            // 若为新文件，写入表头
+            if (!continueSimulation) {
+                forceFile[iWall] << "t, force_x, force_y, torque, velR, velT_x, velT_y, disR, dis_x, dis_y," << std::endl;
+            }
+        }
+    }
+
     std::vector<plint> extProcFunIds;
     auto TLB =
         plint(param.walls[0].modes[2].period / util::twoToThePower((int)param.numLevels - 1));
-    for (; iter < 6*TLB; iter++) {
+
+    T newMaxTime = 0;
+    for (auto& wall : param.walls) {
+        for (auto& mode : wall.modes) {
+            if (mode.mode == extFILE) {
+                // // 先读取文件获取最大时间（不更新数据）
+                T fileMaxLBTime = mode.getMaxTime();
+                newMaxTime = std::max(newMaxTime, fileMaxLBTime);  // 取所有壁面的最大物理时间
+            }
+        }
+    }
+    // 更新目标时间和标志
+    param.currentMaxTime = newMaxTime;
+    plint targetIter = static_cast<plint>(param.currentMaxTime / 8);
+
+    for (; iter < targetIter; iter++) {
         if (iter % param.statIter == 0 && iter != 0) {
             pcout << "At coarsest level iteration: " << iter
                   << ", t = " << (T)iter * param.dtCoarsest << std::endl;
@@ -1115,6 +1174,22 @@ int main(int argc, char *argv[])
                     fprintf(fpForces[iWall], "% .8e,% .8e,% .8e,% .8e,% .8e,% .8e,% .8e,% .8e,% .8e,% .8e"
                             , t, force[0], force[1],torque,center[0],center[1],orient,velT[0],velT[1],velR);
                     fflush(fpForces[iWall]);
+                    auto& file = forceFile[iWall];
+                    // 格式：时间t（科学计数法8位精度）、force_x、force_y、velT_x
+                    file << std::scientific << std::setprecision(8)
+                              << t << ","
+                              << force[0] << ","
+                              << force[1] << ","
+                                << torque << ","
+                                << velR << ","
+                              << velT[0] << ","
+                              << velT[1] << ","
+                              << param.walls[iWall].disR << ","
+                              << param.walls[iWall].disT[0] << ","
+                             << param.walls[iWall].disT[1] << ","
+                              << std::endl;
+                    // 强制刷新缓冲区，确保数据实时写入
+                    file.flush();
                 }
             }
         }
@@ -1130,7 +1205,7 @@ int main(int argc, char *argv[])
         //        // in the cycle. So, the results are exported before the BCs are enforced, and
         //        this
         //        // might cause visualization problems.
-        if (iter > 24 * TLB && iter < 27 * TLB && (iter-24*TLB) % plint(TLB / 10) == 0) {
+        if (iter % param.outIter == 0) {
             pcout << "Output to disk at coarsest level iteration: " << iter
                   << ", t = " << (T)iter * param.dtCoarsest << std::endl;
 

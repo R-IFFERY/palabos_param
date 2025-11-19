@@ -35,7 +35,6 @@ public:
 
     Motion(motionMode mode_, motionType type_, std::string filename_);
     void toLB(T dx, T dt);
-    void reloadFromFile(); // 新增：重新读取参数文件
     plb::Array<T, 3> getMotion(plint t);
 
 public:

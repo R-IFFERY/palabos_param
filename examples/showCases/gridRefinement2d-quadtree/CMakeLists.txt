@@ -24,7 +24,7 @@ return()
 ###############################################################################
 endif()
 
-cmake_minimum_required(VERSION 2.8.12)
+cmake_minimum_required(VERSION 3.5)
 
 project(palabosExample)
 enable_language(CXX)
@@ -100,7 +100,7 @@ include_directories("../../../externalLibraries")
 include_directories("../../../externalLibraries/Eigen3")
 
 file(GLOB_RECURSE PALABOS_SRC "../../../src/*.cpp")
-file(GLOB_RECURSE EXT_SRC "../../../externalLibraries/tinyxml/*.cpp")
+file(GLOB_RECURSE EXT_SRC "../../../externalLibraries/tinyxml2/*.cpp")
 
 add_library(palabos STATIC ${PALABOS_SRC} ${EXT_SRC})
 
